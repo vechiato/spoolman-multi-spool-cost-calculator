@@ -45,19 +45,28 @@ def parse_filament_input(user_input):
         unit = 'g'  # Default to grams if unit is not specified
     return value, unit
 
-def get_spools(SPOOLMAN_API_URL):
-    """
-    Fetches all spools from the Spoolman API and filters out archived spools.
-    """
-    endpoint = f"{SPOOLMAN_API_URL}/spool" 
-    # the SPOOLMAN_API_URL variable is defined in the main.py file and read from the .env file but it is not available here. how do we fix this?
+def spool_price(spool):
+    """Spool price, falling back to the filament's price (Spoolman allows both to be null)."""
+    return float(spool.get('price') or spool['filament'].get('price') or 0.0)
 
-    response = requests.get(endpoint)  # , headers=HEADERS)
+def spool_initial_weight(spool):
+    """Spool's initial filament weight, falling back to the filament's net weight."""
+    return float(spool.get('initial_weight') or spool['filament'].get('weight') or 0.0)
 
-    if response.status_code == 200:
-        spools = response.json()
-        # Filter out archived spools
-        active_spools = [spool for spool in spools if not spool.get('archived', False)]
-        return active_spools
-    else:
+def get_spools(spoolman_api_url, api_key=None, include_archived=False):
+    """
+    Fetches all spools from the Spoolman API, excluding archived spools unless include_archived.
+    """
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    response = requests.get(
+        f"{spoolman_api_url}/spool",
+        headers=headers,
+        params={"allow_archived": "true"} if include_archived else None,
+        timeout=10,
+    )
+    if response.status_code != 200:
         raise Exception(f"Failed to fetch spools: {response.status_code} - {response.text}")
+    spools = response.json()
+    if include_archived:
+        return spools
+    return [spool for spool in spools if not spool.get('archived', False)]

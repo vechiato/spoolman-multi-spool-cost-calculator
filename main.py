@@ -8,6 +8,8 @@ from filament_calculations import (
     calculate_mass_per_meter,
     get_spools,
     parse_filament_input,
+    spool_initial_weight,
+    spool_price,
 )
 from snapshot_utils import compare_snapshots, save_snapshot
 
@@ -18,12 +20,7 @@ def main():
     # Configuration
     # Read the Spoolman API URL from the environment variable or use the default
     SPOOLMAN_API_URL = os.getenv("SPOOLMAN_API_URL", "http://localhost:7912/api/v1")
-    #API_KEY = os.getenv("SPOOLMAN_API_KEY")  # Ensure your API key is set in the environment
-
-    HEADERS = {
-        #"Authorization": f"Bearer {API_KEY}",  # Uncomment if your API requires authentication
-        "Content-Type": "application/json"
-    }
+    API_KEY = os.getenv("SPOOLMAN_API_KEY")  # Optional; sent as a Bearer token when set
 
     parser = argparse.ArgumentParser(description="Filament Cost Calculator")
     parser.add_argument(
@@ -40,8 +37,8 @@ def main():
     args = parser.parse_args()
     if args.snapshot:
         try:
-            # Fetch spool data and save a snapshot
-            spools = get_spools(SPOOLMAN_API_URL)
+            # Include archived spools so usage of spools finished between snapshots isn't lost
+            spools = get_spools(SPOOLMAN_API_URL, API_KEY, include_archived=True)
             if not spools:
                 print("No spools found to snapshot.")
                 return
@@ -56,7 +53,7 @@ def main():
         compare_snapshots(snapshot1, snapshot2)
     else:
         try:
-            spools = get_spools(SPOOLMAN_API_URL)
+            spools = get_spools(SPOOLMAN_API_URL, API_KEY)
             
             if not spools:
                 print("No spools found.")
@@ -68,10 +65,10 @@ def main():
             for idx, spool in enumerate(spools, start=1):
                 spool_id = spool['id']
                 spool_name = spool['filament']['name']
-                spool_price = spool.get('price', 0.0)
+                spool_price_value = spool_price(spool)
                 spool_material = spool['filament'].get('material', 'Unknown')
                 spool_color = spool['filament'].get('color_hex', 'Unknown')
-                print(f"{idx}. {spool_name} (ID: {spool_id}) Price: ${spool_price:.2f} Material: {spool_material} Color: {spool_color}")
+                print(f"{idx}. {spool_name} (ID: {spool_id}) Price: ${spool_price_value:.2f} Material: {spool_material} Color: {spool_color}")
                 spool_dict[str(idx)] = spool # Mapping the selection number to the spool
 
             total_cost = 0.0
@@ -86,9 +83,9 @@ def main():
                     continue
 
                 # Extract necessary data from selected_spool
-                spool_cost = float(selected_spool.get('price', 0.0))  # Price you paid for the spool
-                spool_weight = float(selected_spool.get('initial_weight', 0))  # Total filament weight when new (grams)
-                remaining_weight = float(selected_spool.get('remaining_weight', 0))  # Remaining filament weight (grams)
+                spool_cost = spool_price(selected_spool)  # Price you paid for the spool
+                spool_weight = spool_initial_weight(selected_spool)  # Total filament weight when new (grams)
+                remaining_weight = selected_spool.get('remaining_weight')  # Remaining filament weight (grams), may be null
 
                 spool_name = selected_spool['filament']['name']
                 spool_material = selected_spool['filament'].get('material', 'Unknown')
@@ -97,7 +94,8 @@ def main():
 
                 print(f"\nSelected Spool: {spool_name}")
                 print(f"Spool Cost: ${spool_cost:.2f}")
-                print(f"Remaining Filament Weight: {remaining_weight:.2f} grams")
+                if remaining_weight is not None:
+                    print(f"Remaining Filament Weight: {remaining_weight:.2f} grams")
                 print(f"Material: {spool_material}, Diameter: {diameter_mm} mm, Density: {density} g/cm³")
 
                 # Calculate mass per meter
@@ -120,8 +118,12 @@ def main():
                     print("Invalid unit. Please enter a valid value with 'g' for grams or 'm' for meters.")
                     continue
 
-                if filament_used_grams > remaining_weight:
-                    print("Error: Filament used exceeds remaining spool weight.")
+                # Warn only: the usage may already be deducted in Spoolman (e.g. by Moonraker after the print)
+                if remaining_weight is not None and filament_used_grams > remaining_weight:
+                    print("Warning: Filament used exceeds remaining spool weight in Spoolman.")
+
+                if spool_weight <= 0:
+                    print("Error: Spool has no initial weight set in Spoolman (spool or filament); cannot calculate cost.")
                     continue
 
                 print_cost = calculate_cost(filament_used_grams, spool_weight, spool_cost)
