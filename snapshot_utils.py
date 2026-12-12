@@ -2,6 +2,8 @@
 import json
 import datetime
 
+from filament_calculations import spool_initial_weight, spool_price
+
 def save_snapshot(spools):
     """
     Saves the current state of all spools to a file named snapshot_<timestamp>.json.
@@ -13,8 +15,8 @@ def save_snapshot(spools):
     for spool in spools:
         snapshot_data.append({
             "id": spool.get("id"),
-            "price": spool.get("price"),
-            "initial_weight": spool.get("initial_weight"), 
+            "price": spool_price(spool),
+            "initial_weight": spool_initial_weight(spool),
             "remaining_weight": spool.get("remaining_weight"),
             "filament": {
                 "name": spool["filament"].get("name"),
@@ -59,23 +61,24 @@ def compare_snapshots(snapshot1_path, snapshot2_path, show_zero_diff=False):
         spool1 = snapshot1_dict.get(spool_id)
         if spool1:
             name = spool2['filament'].get('name', 'Unknown')
-            rem_weight_1 = spool1.get('remaining_weight', 0.0)
-            rem_weight_2 = spool2.get('remaining_weight', 0.0)
+            rem_weight_1 = spool1.get('remaining_weight') or 0.0
+            rem_weight_2 = spool2.get('remaining_weight') or 0.0
             weight_diff = rem_weight_1 - rem_weight_2
 
-            if weight_diff != 0:
-                spool_price = spool1.get('price', 0.0)
-                spool_initial_weight = spool1.get('initial_weight', 1000.0)
+            # Only a decrease is usage; an increase means the spool was refilled or re-weighed
+            if weight_diff > 0:
+                price = spool1.get('price') or 0.0
+                initial_weight = spool1.get('initial_weight') or 0.0
                 cost_used = 0.0
-                if spool_initial_weight > 0:
+                if initial_weight > 0:
                     # Approximate usage cost proportionally to used weight
-                    cost_used = spool_price * (abs(weight_diff) / spool_initial_weight)
+                    cost_used = price * (weight_diff / initial_weight)
                 results.append((spool_id, name, weight_diff, cost_used))
 
-                total_weight_used += abs(weight_diff)
+                total_weight_used += weight_diff
                 total_cost_used += cost_used
             else:
-                # If 'show_zero_diff' is True, also include spools with weight_diff = 0
+                # If 'show_zero_diff' is True, also include unused (or refilled) spools
                 if show_zero_diff:
                     results.append((spool_id, name, 0.0, 0.0))
         else:
@@ -93,3 +96,4 @@ def compare_snapshots(snapshot1_path, snapshot2_path, show_zero_diff=False):
     # Print a final summary line
     print("-" * 70)
     print(f"{'TOTAL':<10} {'':<30} {total_weight_used:>15.2f} {total_cost_used:>12.2f}")
+    return total_weight_used, total_cost_used
