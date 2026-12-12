@@ -28,15 +28,15 @@ A Python script to calculate the real cost of a 3D print using slicer filament e
 
 ## Prerequisites
 
-- **Python 3.6 or higher**
+- **Python 3.9 or higher**
 
 ## Installation
 
 1. **Clone the Repository**
 
    ```bash
-   git clone https://github.com/vechiato/filament-cost-calculator.git
-   cd filament-cost-calculator
+   git clone https://github.com/vechiato/spoolman-multi-spool-cost-calculator.git
+   cd spoolman-multi-spool-cost-calculator
    ```
 
 2. **Create a Virtual Environment (Optional but Recommended)**
@@ -50,13 +50,6 @@ A Python script to calculate the real cost of a 3D print using slicer filament e
 
    ```bash
    pip install -r requirements.txt
-   ```
-
-   **Note**: The `requirements.txt` file should contain at least:
-
-   ```
-   requests
-   python-dotenv
    ```
 
 ## Configuration
@@ -248,13 +241,18 @@ To ensure the correctness of the code, unit tests have been provided. You can ru
 ```bash
 python -m unittest discover
 ```
-2. Measure code coverage:
+2. Measure code coverage (requires `pip install coverage`):
 ```bash
 coverage run -m unittest discover
 ```
 3. Generate a coverage report:
 ```bash
 coverage report
+```
+
+4. Lint (the same check CI runs; requires `pip install ruff`):
+```bash
+ruff check .
 ```
 
 ### Example Coverage Report
