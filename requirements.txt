@@ -1,7 +1,4 @@
-certifi==2024.12.14
-charset-normalizer==3.4.1
-coverage==7.6.10
-idna==3.10
 python-dotenv==1.0.1
 requests==2.32.4
-urllib3==2.6.3
+# Not used directly; floor keeps the security fix Dependabot applied (requests allows older urllib3)
+urllib3>=2.6.3
